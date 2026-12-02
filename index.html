@@ -42,24 +42,33 @@
       return;
     }
     tg.showScanQrPopup({ text: ask }, function (text) {
-      if (!text || done) return;
+      if (!text || done) return true;
+      // любой скан — камера сразу закрывается (для всех сотрудников)
+      try { tg.closeScanQrPopup(); } catch (e) {}
       if (pickMode) {
         const m = text.match(/PK-([A-Za-z0-9]+)/);
-        if (!m) {                       // отсканировали не наклейку — продолжаем сканировать
+        if (!m) {
           tg.HapticFeedback && tg.HapticFeedback.notificationOccurred("error");
-          hint.innerHTML = '<span class="err">Это не наклейка раздачи. Наведите камеру на наклейку.</span>';
-          return false;
+          hint.innerHTML = '<span class="err">Это не наклейка раздачи. Нажмите кнопку и наведите камеру на наклейку.</span>';
+          return true;
         }
         done = true;
         tg.HapticFeedback && tg.HapticFeedback.notificationOccurred("success");
-        // бот получит /start PK-<наклейка>-<заказ> и запишет время «Забрал»
-        tg.openTelegramLink("https://t.me/" + bot + "?start=PK-" + m[1] + "-" + scanId);
-        setTimeout(function () { tg.close(); }, 400);
+        hint.textContent = "Готово, отправляю…";
+        // сначала закрываем камеру, потом передаём боту /start PK-<наклейка>-<заказ> и закрываем окно
+        setTimeout(function () {
+          tg.openTelegramLink("https://t.me/" + bot + "?start=PK-" + m[1] + "-" + scanId);
+          setTimeout(function () { tg.close(); }, 300);
+        }, 250);
         return true;
       }
       done = true;
       tg.HapticFeedback && tg.HapticFeedback.notificationOccurred("success");
-      tg.sendData(text);              // код бегунка уходит боту, окно закрывается само
+      hint.textContent = "Готово, отправляю…";
+      setTimeout(function () {
+        try { tg.sendData(text); } catch (e) {}   // код бегунка уходит боту
+        setTimeout(function () { tg.close(); }, 300);
+      }, 250);
       return true;
     });
   }
