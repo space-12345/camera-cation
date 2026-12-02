@@ -55,10 +55,17 @@
         done = true;
         tg.HapticFeedback && tg.HapticFeedback.notificationOccurred("success");
         hint.textContent = "Готово, отправляю…";
-        // сначала закрываем камеру, потом передаём боту /start PK-<наклейка>-<заказ> и закрываем окно
+        const code = "PK-" + m[1] + "-" + scanId;
         setTimeout(function () {
-          tg.openTelegramLink("https://t.me/" + bot + "?start=PK-" + m[1] + "-" + scanId);
-          setTimeout(function () { tg.close(); }, 300);
+          if (tg.initDataUnsafe && tg.initDataUnsafe.query_id) {
+            // открыто кнопкой в сообщении (старые сообщения) — передаём через ссылку на бота
+            tg.openTelegramLink("https://t.me/" + bot + "?start=" + code);
+            setTimeout(function () { tg.close(); }, 300);
+          } else {
+            // открыто кнопкой «✅ Забрал» внизу экрана: код уходит боту, окно закрывается само
+            tg.sendData(code);
+            setTimeout(function () { tg.close(); }, 500);
+          }
         }, 250);
         return true;
       }
