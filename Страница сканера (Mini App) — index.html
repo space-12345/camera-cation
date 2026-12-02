@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Order Up — сканер</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  body { font-family: -apple-system, Segoe UI, Roboto, sans-serif; margin: 0; padding: 32px 20px;
+         background: var(--tg-theme-bg-color, #fff); color: var(--tg-theme-text-color, #111); text-align: center; }
+  h2 { margin: 0 0 8px; }
+  p { color: var(--tg-theme-hint-color, #667); font-size: 17px; }
+  .err { color: #c0392b; font-weight: 600; }
+  button { margin-top: 24px; padding: 14px 26px; font-size: 17px; border: 0; border-radius: 12px;
+           background: var(--tg-theme-button-color, #1f8f4e); color: var(--tg-theme-button-text-color, #fff); }
+</style>
+</head>
+<body>
+  <h2 id="title">Order Up</h2>
+  <p id="hint"></p>
+  <button id="again">📷 Сканировать ещё раз</button>
+<script>
+  // Одна страница для двух случаев:
+  //  ?s=<номер заказа>&b=<бот>  — официант нажал «Забрал» и сканирует QR-наклейку раздачи;
+  //  без параметров               — повар сканирует QR бегунка (код уходит боту через sendData).
+  const tg = window.Telegram.WebApp;
+  tg.ready();
+  tg.expand();
+  const q = new URLSearchParams(location.search);
+  const scanId = q.get("s"), bot = q.get("b");
+  const pickMode = !!(scanId && bot);
+  const hint = document.getElementById("hint");
+  let done = false;
+
+  document.getElementById("title").textContent = pickMode ? "Забрал с раздачи" : "Сканер бегунка";
+  const ask = pickMode ? "Наведите камеру на QR-наклейку раздачи" : "Наведите камеру на QR-код бегунка";
+  hint.textContent = ask;
+
+  function scan() {
+    if (!tg.showScanQrPopup || !tg.isVersionAtLeast || !tg.isVersionAtLeast("6.4")) {
+      hint.textContent = "Сканер работает только в Telegram на телефоне. Обновите Telegram.";
+      return;
+    }
+    tg.showScanQrPopup({ text: ask }, function (text) {
+      if (!text || done) return;
+      if (pickMode) {
+        const m = text.match(/PK-([A-Za-z0-9]+)/);
+        if (!m) {                       // отсканировали не наклейку — продолжаем сканировать
+          tg.HapticFeedback && tg.HapticFeedback.notificationOccurred("error");
+          hint.innerHTML = '<span class="err">Это не наклейка раздачи. Наведите камеру на наклейку.</span>';
+          return false;
+        }
+        done = true;
+        tg.HapticFeedback && tg.HapticFeedback.notificationOccurred("success");
+        // бот получит /start PK-<наклейка>-<заказ> и запишет время «Забрал»
+        tg.openTelegramLink("https://t.me/" + bot + "?start=PK-" + m[1] + "-" + scanId);
+        setTimeout(function () { tg.close(); }, 400);
+        return true;
+      }
+      done = true;
+      tg.HapticFeedback && tg.HapticFeedback.notificationOccurred("success");
+      tg.sendData(text);              // код бегунка уходит боту, окно закрывается само
+      return true;
+    });
+  }
+  tg.onEvent("scanQrPopupClosed", function () {
+    if (!done) hint.textContent = "Сканирование отменено. Нажмите кнопку ниже.";
+  });
+  document.getElementById("again").onclick = scan;
+  scan();                              // камера открывается сразу
+</script>
+</body>
+</html>
