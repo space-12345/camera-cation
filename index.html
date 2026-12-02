@@ -43,41 +43,39 @@
     }
     tg.showScanQrPopup({ text: ask }, function (text) {
       if (!text || done) return true;
-      // любой скан — камера сразу закрывается (для всех сотрудников)
-      try { tg.closeScanQrPopup(); } catch (e) {}
+      let code = text;
       if (pickMode) {
         const m = text.match(/PK-([A-Za-z0-9]+)/);
         if (!m) {
           tg.HapticFeedback && tg.HapticFeedback.notificationOccurred("error");
           hint.innerHTML = '<span class="err">Это не наклейка раздачи. Нажмите кнопку и наведите камеру на наклейку.</span>';
-          return true;
+          return true;                    // камера закрывается
         }
-        done = true;
-        tg.HapticFeedback && tg.HapticFeedback.notificationOccurred("success");
-        hint.textContent = "Готово, отправляю…";
-        const code = "PK-" + m[1] + "-" + scanId;
-        setTimeout(function () {
-          if (tg.initDataUnsafe && tg.initDataUnsafe.query_id) {
-            // открыто кнопкой в сообщении (старые сообщения) — передаём через ссылку на бота
-            tg.openTelegramLink("https://t.me/" + bot + "?start=" + code);
-            setTimeout(function () { tg.close(); }, 300);
-          } else {
-            // открыто кнопкой «✅ Забрал» внизу экрана: код уходит боту, окно закрывается само
-            tg.sendData(code);
-            setTimeout(function () { tg.close(); }, 500);
-          }
-        }, 250);
-        return true;
+        code = "PK-" + m[1] + "-" + scanId;
       }
       done = true;
-      tg.HapticFeedback && tg.HapticFeedback.notificationOccurred("success");
-      hint.textContent = "Готово, отправляю…";
-      setTimeout(function () {
-        try { tg.sendData(text); } catch (e) {}   // код бегунка уходит боту
-        setTimeout(function () { tg.close(); }, 300);
-      }, 250);
-      return true;
+      send(code);
+      return true;                        // камера закрывается
     });
+  }
+
+  // Отправка боту. Кнопка внизу экрана (KeyboardButton): sendData — Telegram сам закрывает окно.
+  // Кнопка в сообщении (старые сообщения): sendData не работает — передаём через ссылку на бота.
+  function send(code) {
+    const viaLink = !!(tg.initDataUnsafe && tg.initDataUnsafe.query_id);
+    const link = /^https:\/\/t\.me\//.test(code) ? code
+               : "https://t.me/" + bot + "?start=" + encodeURIComponent(code);
+    hint.innerHTML = 'Отправляю…<br><br><a id="fallback" href="' + link + '">Если окно не закрылось — нажмите сюда</a>';
+    document.getElementById("fallback").onclick = function (e) {
+      e.preventDefault();
+      try { tg.sendData(code); } catch (x) {}
+      setTimeout(function () { tg.openTelegramLink(link); tg.close(); }, 300);
+    };
+    try {
+      if (!viaLink && code.length) { tg.sendData(code); return; }
+    } catch (x) {}
+    try { tg.openTelegramLink(link); } catch (x) {}
+    setTimeout(function () { tg.close(); }, 400);
   }
   tg.onEvent("scanQrPopupClosed", function () {
     if (!done) hint.textContent = "Сканирование отменено. Нажмите кнопку ниже.";
